@@ -20,6 +20,7 @@ require_once __DIR__ . '/../loader.php';
 use dokuwiki\Extension\ActionPlugin;
 use dokuwiki\Extension\EventHandler;
 use dokuwiki\Extension\Event;
+use dokuwiki\Logger;
 use dokuwiki\Search\Exception\SearchException;
 use dokuwiki\Search\Indexer;
 
@@ -167,7 +168,15 @@ class action_plugin_gitbacked_editcommit extends ActionPlugin
             $success = false;
         }
 
-        echo "Update $page: $success <br/>";
+        // Runs on DOKUWIKI_DONE, after the page has been sent: log instead of echo.
+        // A failure goes to the error log, which DokuWiki always writes.
+        if ($success === true) {
+            Logger::debug("gitbacked: index updated for page $page");
+        } else {
+            // $success is false, or the indexer's message on newer DokuWiki
+            $reason = is_string($success) ? $success : 'unknown reason';
+            Logger::error("gitbacked: index update failed for page $page: $reason");
+        }
     }
 
     public function handlePeriodicPull(Event &$event, $param)
@@ -196,7 +205,7 @@ class action_plugin_gitbacked_editcommit extends ActionPlugin
                         $localPath = $this->computeLocalPath();
 
                         // store current revision id
-                        $revBefore = $repo->run('rev-parse HEAD');
+                        $revBefore = trim($repo->run('rev-parse HEAD'));
                     }
 
                     //execute the pull request
@@ -204,12 +213,12 @@ class action_plugin_gitbacked_editcommit extends ActionPlugin
 
                     if ($enableIndexUpdate) {
                         // store new revision id
-                        $revAfter = $repo->run('rev-parse HEAD');
+                        $revAfter = trim($repo->run('rev-parse HEAD'));
 
                         if (strcmp($revBefore, $revAfter) != 0) {
                             // if there were some changes, get the list of all changed files
                             $changedFilesPage = $repo->run('diff --name-only ' . $revBefore . ' ' . $revAfter);
-                            $changedFiles = preg_split("/\r\n|\n|\r/", $changedFilesPage);
+                            $changedFiles = preg_split("/\r\n|\n|\r/", $changedFilesPage, -1, PREG_SPLIT_NO_EMPTY);
 
                             foreach ($changedFiles as $cf) {
                                 // check if the file is inside localPath, that is, it's a page
@@ -222,7 +231,7 @@ class action_plugin_gitbacked_editcommit extends ActionPlugin
                                     // update the page
                                     $this->updatePage($page);
                                 } else {
-                                    echo "Page NOT to update: $cf <br/>";
+                                    Logger::debug("gitbacked: not a page, no index update: $cf");
                                 }
                             }
                         }
