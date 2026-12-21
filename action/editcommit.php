@@ -52,10 +52,23 @@ class action_plugin_gitbacked_editcommit extends ActionPlugin
         $controller->register_hook('DOKUWIKI_DONE', 'AFTER', $this, 'handlePeriodicPull');
     }
 
-    private function initRepo()
+    /**
+     * Opens the repository and sets up the git command line.
+     *
+     * @param bool $onBehalfOfUser false for commands that are not run on behalf of the
+     *                             current user, such as the periodic pull: these leave out
+     *                             the addParams with %user% or %mail%, so that git uses the
+     *                             identity configured for the repository
+     * @return GitRepo
+     */
+    private function initRepo($onBehalfOfUser = true)
     {
         //get path to the repo root (by default DokuWiki's savedir)
         $repoPath = GitBackedUtil::getEffectivePath($this->getConf('repoPath'));
+        // The git command line is static and outlives this call: build it from scratch,
+        // so that a second call in the same request (a page save, then the periodic pull)
+        // does not inherit the parameters of the first one.
+        Git::resetBin();
         $gitPath = trim($this->getConf('gitPath'));
         if ($gitPath !== '') {
             Git::setBin($gitPath);
@@ -70,10 +83,14 @@ class action_plugin_gitbacked_editcommit extends ActionPlugin
         }
         Git::setBin(empty($repoWorkDir) ? Git::getBin()
             : Git::getBin() . ' --work-tree ' . escapeshellarg($repoWorkDir));
+        $params = $this->getConf('addParams');
+        if (!$onBehalfOfUser) {
+            $params = GitBackedUtil::removeUserParams($params);
+        }
         $params = str_replace(
             ['%mail%', '%user%'],
             [$this->getAuthorMail(), $this->getAuthor()],
-            $this->getConf('addParams')
+            $params
         );
         if ($params) {
             Git::setBin(Git::getBin() . ' ' . $params);
@@ -200,7 +217,10 @@ class action_plugin_gitbacked_editcommit extends ActionPlugin
                 // on every HTTP request while the remote is unavailable.
                 file_put_contents($lastPullFile, serialize($now));
                 try {
-                    $repo = $this->initRepo();
+                    // The pull may have to create a merge commit. It is not done on behalf of
+                    // whoever loads the page (often an anonymous visitor with an empty name),
+                    // so it runs with the identity of the repository.
+                    $repo = $this->initRepo(false);
                     if ($enableIndexUpdate) {
                         $localPath = $this->computeLocalPath();
 
