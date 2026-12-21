@@ -142,7 +142,8 @@ class GitBackedUtil
         $refersToUser = static fn($word) => str_contains($word, '%user%') || str_contains($word, '%mail%');
 
         $kept = [];
-        for ($i = 0; $i < count($words); $i++) {
+        $counter = count($words);
+        for ($i = 0; $i < $counter; $i++) {
             if ($words[$i] === '-c' && isset($words[$i + 1]) && $refersToUser($words[$i + 1])) {
                 $i++; // skip the value of this -c too
                 continue;
