@@ -124,6 +124,37 @@ class GitBackedUtil
     }
 
     /**
+     * Removes the parameters that refer to the current user from the addParams setting.
+     *
+     * A parameter refers to the current user when it contains %user% or %mail%.
+     * For "-c name=value" both words are removed. All other parameters are kept
+     * as written, including their quotes.
+     *
+     * @access  public
+     * @param   string $params  the addParams setting, before placeholder replacement
+     * @return  string          the remaining parameters
+     */
+    public static function removeUserParams($params)
+    {
+        // Shell words: runs of quoted strings and unquoted non-blank characters
+        preg_match_all('/(?:"[^"]*"|\'[^\']*\'|[^\s"\'])+/', $params, $matches);
+        $words = $matches[0];
+        $refersToUser = static fn($word) => str_contains($word, '%user%') || str_contains($word, '%mail%');
+
+        $kept = [];
+        for ($i = 0; $i < count($words); $i++) {
+            if ($words[$i] === '-c' && isset($words[$i + 1]) && $refersToUser($words[$i + 1])) {
+                $i++; // skip the value of this -c too
+                continue;
+            }
+            if (!$refersToUser($words[$i])) {
+                $kept[] = $words[$i];
+            }
+        }
+        return implode(' ', $kept);
+    }
+
+    /**
      * Determine closest git repository path for a given path as absolute PHP realpath().
      * This search starts in $path - if $path does not contain .git,
      * it will iterate the directories upwards as long as it finds a directory

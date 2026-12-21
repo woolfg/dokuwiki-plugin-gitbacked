@@ -30,11 +30,26 @@ if (__FILE__ == $_SERVER['SCRIPT_FILENAME']) die('Bad load order');
 class Git
 {
     /**
+     * Default git executable location
+     *
+     * @var string
+     */
+    protected const DEFAULT_BIN = '/usr/bin/git';
+
+    /**
      * Git executable location
      *
      * @var string
      */
-    protected static $bin = '/usr/bin/git';
+    protected static $bin = self::DEFAULT_BIN;
+
+    /**
+     * Resets the git executable path to its default
+     */
+    public static function resetBin()
+    {
+        self::$bin = self::DEFAULT_BIN;
+    }
 
     /**
      * Sets git executable path
